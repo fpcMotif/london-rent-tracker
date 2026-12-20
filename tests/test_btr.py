@@ -36,7 +36,7 @@ def unit(development: str, price: int = 2500) -> dict:
     }
 
 
-def run(operator: Operator, units: list[dict]):
+def run(operator: Operator, units: list[dict], client: httpx.Client | None = None):
     def extract(i: int, url: str) -> dict:
         return {
             "final_url": url,
@@ -45,7 +45,9 @@ def run(operator: Operator, units: list[dict]):
             "units": units,
         }
 
-    return btr.collect(extract, postcodes_io(), operator, CONFIG.areas, CONFIG.target)
+    return btr.collect(
+        extract, client or postcodes_io(), operator, CONFIG.areas, CONFIG.target
+    )
 
 
 def test_unit_without_any_postcode_makes_the_search_incomplete() -> None:
@@ -60,6 +62,22 @@ def test_unit_is_placed_by_its_developments_configured_postcode() -> None:
     [listing], [cov] = run(operator, [unit("Canning  town")])
     assert listing.area == "Royal Docks/Royal Wharf"
     assert listing.postcode_district == "E16"
+    assert cov.status == OK
+
+
+def test_units_sharing_a_postcode_look_it_up_once() -> None:
+    calls = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        calls.append(request.url.path)
+        return httpx.Response(200, json=CANNING_TOWN)
+
+    client = httpx.Client(transport=httpx.MockTransport(handler))
+    operator = Operator("Fizzy", ["u"], {"CANNING TOWN": "E16 1EH"})
+    units = [unit("Canning town", price=2500 + i) for i in range(5)]
+    listings, [cov] = run(operator, units, client)
+    assert len(listings) == 5
+    assert len(calls) == 1
     assert cov.status == OK
 
 
