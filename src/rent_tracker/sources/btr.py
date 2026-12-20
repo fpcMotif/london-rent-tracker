@@ -183,6 +183,7 @@ def collect(
 ) -> tuple[list[Listing], list[Coverage]]:
     listings = []
     coverage = []
+    located: dict[str, tuple[float, float] | None] = {}
     for i, url in enumerate(operator.urls):
         displayed = None
         units: list[dict] = []
@@ -220,7 +221,12 @@ def collect(
             if postcode is None:
                 unplaced += 1
                 continue
-            point = None if postcode == OUTSIDE else locate_postcode(client, postcode)
+            if postcode == OUTSIDE:
+                point = None
+            else:
+                if postcode not in located:
+                    located[postcode] = locate_postcode(client, postcode)
+                point = located[postcode]
             area = nearest_area(point, areas, target.area_radius_km) if point else None
             if area is None:
                 outside += 1
